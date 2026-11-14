@@ -29,7 +29,7 @@ export default function Saved() {
           <Link to="/generate" className="mt-4 inline-block rounded-full bg-basil px-5 py-2.5 text-sm font-bold text-white transition-colors hover:bg-basil-dark">Get some ideas</Link>
         </div>
       )}
-      <div className="mt-8 grid gap-5 md:grid-cols-3">
+      <div className="mt-8 max-w-4xl space-y-4">
         {recipes?.map((r) => (
           <RecipeCard
             key={r._id} recipe={r}

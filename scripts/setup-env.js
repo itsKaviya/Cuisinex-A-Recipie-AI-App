@@ -1,4 +1,3 @@
-// Creates server/.env with a random JWT secret (only if it doesn't exist yet)
 import fs from "fs";
 import crypto from "crypto";
 

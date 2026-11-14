@@ -3,30 +3,49 @@ import { z } from "zod";
 import auth from "../middleware/auth.js";
 import PantryItem from "../models/PantryItem.js";
 import Recipe from "../models/Recipe.js";
-import { generateRecipes } from "../services/gemini.js";
+import { generateRecipes, getGeminiErrorResponse } from "../services/gemini.js";
 import { getImage } from "../services/unsplash.js";
-import { FREE_LIMITS, resetIfNewMonth } from "../utils/usage.js";
 
 const router = Router();
 
 router.post("/generate", auth, async (req, res, next) => {
   try {
     const user = req.user;
-    resetIfNewMonth(user);
-    if (user.tier === "free" && user.usage.recipeRequests >= FREE_LIMITS.recipeRequests)
-      return res.status(403).json({ message: `Free limit reached (${FREE_LIMITS.recipeRequests} requests/month)` });
+    const request = z.object({
+      count: z.number().int().min(5).max(10).default(5),
+      excludeTitles: z.array(z.string().max(150)).max(30).default([]),
+      searchTerm: z.string().trim().max(100).default(""),
+    }).safeParse(req.body || {});
+    if (!request.success) return res.status(400).json({ message: "Invalid recipe request" });
 
     const pantry = await PantryItem.find({ user: user._id }).limit(40);
     if (!pantry.length) return res.status(400).json({ message: "Add some pantry items first" });
 
-    const recipes = await generateRecipes(pantry.map((p) => p.name));
+    const pantryIngredients = pantry.map((item) =>
+      [item.quantity, item.unit, item.name].filter((part) => part != null && part !== "").join(" ")
+    );
+    const recipes = await generateRecipes({
+      ingredients: pantryIngredients,
+      favoriteCuisines: user.profile?.favoriteCuisines || "",
+      dietaryPreferences: user.profile?.dietaryPreferences || "",
+      healthConcerns: user.profile?.healthConcerns || "",
+      count: request.data.count,
+      excludeTitles: request.data.excludeTitles,
+      searchTerm: request.data.searchTerm,
+    });
+    if (recipes.length < request.data.count)
+      return res.status(502).json({ message: "We couldn't make enough recipe ideas this time. Please try again." });
     const withImages = await Promise.all(recipes.map(async (r) => ({ ...r, image: await getImage(r.title) })));
 
-    user.usage.recipeRequests += 1;
-    await user.save();
-    res.json(withImages); // not saved yet - the user picks what to keep
+    res.json(withImages); 
   } catch (e) {
+    const geminiError = getGeminiErrorResponse(e);
+    if (geminiError) {
+      console.error(`Gemini recipe generation failed with status ${e.status || e.statusCode || e.response?.status || "unknown"}`);
+      return res.status(geminiError.status).json({ message: geminiError.message });
+    }
     if (e.status === 503) return res.status(503).json({ message: "AI recipes are not configured on the server" });
+    if (e.status === 502) return res.status(502).json({ message: e.message });
     next(e);
   }
 });
@@ -44,7 +63,6 @@ router.post("/", auth, async (req, res, next) => {
   try {
     const parsed = recipeSchema.safeParse(req.body);
     if (!parsed.success) return res.status(400).json({ message: "Invalid recipe data" });
-    // only validated fields are stored - never pass req.body straight to the DB
     const recipe = await Recipe.create({ ...parsed.data, user: req.user._id });
     res.status(201).json(recipe);
   } catch (e) {

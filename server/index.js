@@ -46,7 +46,15 @@ app.use("/api/recipes", recipeRoutes);
 // Never leak error details to the client
 app.use((err, req, res, next) => {
   if (err instanceof multer.MulterError) {
-    return res.status(400).json({ message: "Image too large (max 5MB)" });
+    const message = err.code === "LIMIT_FILE_SIZE"
+      ? req.path === "/api/auth/profile/avatar"
+        ? "Profile photo must be smaller than 2 MB"
+        : "Image too large (max 5MB)"
+      : "Invalid image upload";
+    return res.status(400).json({ message });
+  }
+  if (err.status === 400) {
+    return res.status(400).json({ message: err.message });
   }
   console.error(err);
   res.status(500).json({ message: "Something went wrong" });

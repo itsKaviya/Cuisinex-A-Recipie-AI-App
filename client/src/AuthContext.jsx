@@ -20,8 +20,8 @@ export function AuthProvider({ children }) {
       .finally(() => setLoading(false));
   }, []);
 
-  const authenticate = async (mode, email, password) => {
-    const { data } = await api.post(`/auth/${mode}`, { email, password });
+  const authenticate = async (mode, email, password, displayName) => {
+    const { data } = await api.post(`/auth/${mode}`, { email, password, displayName });
     localStorage.setItem("token", data.token);
     setUser(data.user);
   };
@@ -39,7 +39,7 @@ export function AuthProvider({ children }) {
   };
 
   return (
-    <AuthCtx.Provider value={{ user, loading, authenticate, refreshUser, logout }}>
+    <AuthCtx.Provider value={{ user, loading, authenticate, refreshUser, updateUser: setUser, logout }}>
       {children}
     </AuthCtx.Provider>
   );
