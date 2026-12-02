@@ -8,6 +8,8 @@ export default mongoose.model(
       title: { type: String, required: true, maxlength: 150 },
       description: { type: String, maxlength: 1000 },
       cookTime: { type: String, maxlength: 50 },
+      foodType: { type: String, maxlength: 40 },
+      category: { type: String, maxlength: 80 },
       ingredients: [String],
       steps: [String],
       image: String,

@@ -8,6 +8,12 @@ import { getImage } from "../services/unsplash.js";
 
 const router = Router();
 
+const normalizeIngredient = (ingredient) => ingredient
+  .toLowerCase()
+  .replace(/^\s*\d+(?:\s+\d+\/\d+|\/\d+|\.\d+)?\s*/, "")
+  .replace(/^(?:cups?|tbsp|tablespoons?|tsp|teaspoons?|g|kg|ml|l|oz|ounces?|lb|pounds?|pieces?|cloves?)\s+/i, "")
+  .trim();
+
 router.post("/generate", auth, async (req, res, next) => {
   try {
     const user = req.user;
@@ -15,15 +21,19 @@ router.post("/generate", auth, async (req, res, next) => {
       count: z.number().int().min(5).max(10).default(5),
       excludeTitles: z.array(z.string().max(150)).max(30).default([]),
       searchTerm: z.string().trim().max(100).default(""),
+      foodType: z.enum(["", "vegan", "vegetarian", "non-vegetarian"]).default(""),
+      recipeFocus: z.enum(["", "high-protein", "healthy", "low-sodium", "low-carb", "gluten-free", "dairy-free"]).default(""),
     }).safeParse(req.body || {});
     if (!request.success) return res.status(400).json({ message: "Invalid recipe request" });
 
     const pantry = await PantryItem.find({ user: user._id }).limit(40);
-    if (!pantry.length) return res.status(400).json({ message: "Add some pantry items first" });
+    if (!pantry.length && !request.data.searchTerm)
+      return res.status(400).json({ message: "Add pantry items or search for a recipe first" });
 
     const pantryIngredients = pantry.map((item) =>
       [item.quantity, item.unit, item.name].filter((part) => part != null && part !== "").join(" ")
     );
+    const pantryNames = pantry.map((item) => normalizeIngredient(item.name));
     const recipes = await generateRecipes({
       ingredients: pantryIngredients,
       favoriteCuisines: user.profile?.favoriteCuisines || "",
@@ -32,10 +42,21 @@ router.post("/generate", auth, async (req, res, next) => {
       count: request.data.count,
       excludeTitles: request.data.excludeTitles,
       searchTerm: request.data.searchTerm,
+      foodType: request.data.foodType,
+      recipeFocus: request.data.recipeFocus,
     });
     if (recipes.length < request.data.count)
       return res.status(502).json({ message: "We couldn't make enough recipe ideas this time. Please try again." });
-    const withImages = await Promise.all(recipes.map(async (r) => ({ ...r, image: await getImage(r.title) })));
+    const withImages = await Promise.all(recipes.map(async (recipe) => ({
+      ...recipe,
+      missingIngredients: recipe.ingredients.filter((ingredient) => {
+        const name = normalizeIngredient(ingredient);
+        return !pantryNames.some((pantryName) =>
+          pantryName === name || pantryName.includes(name) || name.includes(pantryName)
+        );
+      }),
+      image: await getImage(recipe.title),
+    })));
 
     res.json(withImages); 
   } catch (e) {
@@ -54,6 +75,8 @@ const recipeSchema = z.object({
   title: z.string().min(1).max(150),
   description: z.string().max(1000).optional().default(""),
   cookTime: z.string().max(50).optional().default(""),
+  foodType: z.string().max(40).optional().default(""),
+  category: z.string().max(80).optional().default(""),
   ingredients: z.array(z.string().max(200)).max(50).default([]),
   steps: z.array(z.string().max(1000)).max(50).default([]),
   image: z.string().url().max(500).optional().or(z.literal("")).default(""),

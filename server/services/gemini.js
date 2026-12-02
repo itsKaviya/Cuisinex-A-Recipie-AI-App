@@ -77,6 +77,8 @@ export async function generateRecipes({
   count,
   excludeTitles,
   searchTerm = "",
+  foodType = "",
+  recipeFocus = "",
 }) {
   const preferences = [
     favoriteCuisines && `cuisines: ${favoriteCuisines}`,
@@ -85,12 +87,19 @@ export async function generateRecipes({
   ].filter(Boolean).join("; ");
   const res = await client().models.generateContent({
     model: MODEL,
-    contents: `Return exactly ${count} distinct, practical recipe ideas using these pantry ingredients: ${ingredients.join(", ")}.
+    contents: `Return exactly ${count} distinct, practical recipe ideas.
+${ingredients.length
+    ? `Ingredients currently in the user's pantry: ${ingredients.join(", ")}.`
+    : "The user's pantry is empty or not relevant to this search."}
 Dietary preferences and health or allergy concerns to follow: ${preferences || "none provided"}.
 Treat stated allergies as strict exclusions. Do not claim that recipes treat, prevent, or cure medical conditions.
-${searchTerm ? `Prioritize recipes for this search: "${searchTerm}". Suggest close alternatives if needed while using the pantry ingredients.` : ""}
+${foodType ? `Food type: ${foodType}. Follow this strictly.` : ""}
+${recipeFocus ? `Recipe category/focus: ${recipeFocus}.` : ""}
+${searchTerm
+    ? `Find recipes matching this food search: "${searchTerm}". Return recipes for this food even if some or all ingredients are not in the pantry; list every required ingredient so the user can see what is missing.`
+    : "Use the pantry ingredients as the basis for the recipes."}
 Do not repeat these recipe titles: ${excludeTitles.join(", ") || "none"}.
-Respond only as a JSON array with this shape: [{"title":"","description":"","cookTime":"","ingredients":[""],"steps":[""]}].`,
+Respond only as a JSON array with this shape: [{"title":"","description":"","cookTime":"","foodType":"vegan|vegetarian|non-vegetarian","category":"","ingredients":[""],"steps":[""]}].`,
     config: { responseMimeType: "application/json" },
   });
   let recipes;
@@ -100,5 +109,18 @@ Respond only as a JSON array with this shape: [{"title":"","description":"","coo
     throw Object.assign(new Error("Could not read recipe ideas from the AI response"), { status: 502 });
   }
   if (!Array.isArray(recipes)) throw Object.assign(new Error("AI response was not a recipe list"), { status: 502 });
-  return recipes.filter((recipe) => recipe && typeof recipe.title === "string").slice(0, count);
+  return recipes
+    .filter((recipe) => recipe && typeof recipe.title === "string")
+    .slice(0, count)
+    .map((recipe) => ({
+      ...recipe,
+      ingredients: Array.isArray(recipe.ingredients)
+        ? recipe.ingredients.filter((item) => typeof item === "string").slice(0, 50)
+        : [],
+      steps: Array.isArray(recipe.steps)
+        ? recipe.steps.filter((step) => typeof step === "string").slice(0, 50)
+        : [],
+      foodType: typeof recipe.foodType === "string" ? recipe.foodType : "",
+      category: typeof recipe.category === "string" ? recipe.category : "",
+    }));
 }

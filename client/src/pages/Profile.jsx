@@ -12,7 +12,7 @@ const profileFields = (profile = {}) => ({
   healthConcerns: profile.healthConcerns || "",
 });
 
-async function prepareAvatar(file) {
+async function prepareAvatar(file, cropPosition, zoom) {
   if (!["image/jpeg", "image/png", "image/webp"].includes(file.type))
     throw new Error("Choose a JPG, PNG, or WebP image.");
   if (file.size > 8 * 1024 * 1024)
@@ -20,11 +20,16 @@ async function prepareAvatar(file) {
 
   const image = await createImageBitmap(file);
   try {
-    const scale = Math.min(1, 512 / Math.max(image.width, image.height));
+    const baseSize = Math.min(image.width, image.height);
+    const cropSize = baseSize / zoom;
+    const baseX = (image.width - baseSize) * cropPosition.x / 100;
+    const baseY = (image.height - baseSize) * cropPosition.y / 100;
+    const cropX = Math.max(0, Math.min(image.width - cropSize, baseX + (baseSize - cropSize) / 2));
+    const cropY = Math.max(0, Math.min(image.height - cropSize, baseY + (baseSize - cropSize) / 2));
     const canvas = document.createElement("canvas");
-    canvas.width = Math.max(1, Math.round(image.width * scale));
-    canvas.height = Math.max(1, Math.round(image.height * scale));
-    canvas.getContext("2d").drawImage(image, 0, 0, canvas.width, canvas.height);
+    canvas.width = 512;
+    canvas.height = 512;
+    canvas.getContext("2d").drawImage(image, cropX, cropY, cropSize, cropSize, 0, 0, canvas.width, canvas.height);
     const compressed = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.82));
     if (!compressed) throw new Error("Could not prepare that photo. Try a different image.");
     if (compressed.size > 2 * 1024 * 1024)
@@ -42,6 +47,8 @@ export default function Profile() {
   const [photoBusy, setPhotoBusy] = useState(false);
   const [photoFile, setPhotoFile] = useState(null);
   const [previewUrl, setPreviewUrl] = useState("");
+  const [cropPosition, setCropPosition] = useState({ x: 50, y: 50 });
+  const [cropZoom, setCropZoom] = useState(1);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [photoError, setPhotoError] = useState("");
@@ -89,6 +96,8 @@ export default function Profile() {
     }
     setPhotoFile(file);
     setPreviewUrl(URL.createObjectURL(file));
+    setCropPosition({ x: 50, y: 50 });
+    setCropZoom(1);
   };
 
   const savePhoto = async () => {
@@ -97,7 +106,7 @@ export default function Profile() {
     setPhotoError("");
     setMessage("");
     try {
-      const photo = await prepareAvatar(photoFile);
+      const photo = await prepareAvatar(photoFile, cropPosition, cropZoom);
       const formData = new FormData();
       formData.append("avatar", photo, "profile.jpg");
       const { data } = await api.put("/auth/profile/avatar", formData);
@@ -141,7 +150,18 @@ export default function Profile() {
         <h2 className="text-lg font-bold">Profile photo</h2>
         <div className="mt-4 flex flex-wrap items-center gap-4">
           {previewUrl
-            ? <img src={previewUrl} alt="Selected profile preview" className="h-20 w-20 rounded-full object-cover" />
+            ? (
+              <div className="h-24 w-24 overflow-hidden rounded-full border-2 border-butter bg-chalk">
+                <img
+                  src={previewUrl} alt="Cropped profile photo preview"
+                  className="h-full w-full object-cover"
+                  style={{
+                    objectPosition: `${cropPosition.x}% ${cropPosition.y}%`,
+                    transform: `scale(${cropZoom})`,
+                  }}
+                />
+              </div>
+            )
             : <Avatar user={user} size="h-20 w-20 text-xl" />}
           <div className="flex flex-wrap gap-2">
             <input
@@ -172,6 +192,37 @@ export default function Profile() {
             )}
           </div>
         </div>
+          {previewUrl && (
+            <div className="mt-5 grid gap-3 sm:grid-cols-3">
+              <label className="text-xs font-semibold text-ink/70">
+                Horizontal crop
+                <input
+                  type="range" min="0" max="100" value={cropPosition.x}
+                  onChange={(event) => setCropPosition((current) => ({ ...current, x: Number(event.target.value) }))}
+                  className="mt-2 block w-full accent-tomato"
+                  aria-label="Adjust horizontal crop"
+                />
+              </label>
+              <label className="text-xs font-semibold text-ink/70">
+                Vertical crop
+                <input
+                  type="range" min="0" max="100" value={cropPosition.y}
+                  onChange={(event) => setCropPosition((current) => ({ ...current, y: Number(event.target.value) }))}
+                  className="mt-2 block w-full accent-tomato"
+                  aria-label="Adjust vertical crop"
+                />
+              </label>
+              <label className="text-xs font-semibold text-ink/70">
+                Zoom
+                <input
+                  type="range" min="1" max="3" step="0.05" value={cropZoom}
+                  onChange={(event) => setCropZoom(Number(event.target.value))}
+                  className="mt-2 block w-full accent-tomato"
+                  aria-label="Zoom profile photo crop"
+                />
+              </label>
+            </div>
+          )}
         <p className="mt-3 text-xs text-ink/55">JPG, PNG, or WebP. Images are resized before upload; maximum upload size is 2 MB.</p>
         {photoError && <p role="alert" className="mt-3 text-sm font-semibold text-tomato">{photoError}</p>}
         {message && <p role="status" className="mt-3 text-sm font-semibold text-basil">{message}</p>}

@@ -64,7 +64,7 @@ mongoose
   .connect(process.env.MONGO_URI)
   .then(() => {
     const port = process.env.PORT || 5000;
-    app.listen(port, () => console.log(`API running on http://localhost:${port}`));
+    app.listen(port, () => console.log(`API running on http://localhost:${port} && MongoDB is connected`));
   })
   .catch((e) => {
     console.error("Could not connect to MongoDB. Is it running / is MONGO_URI correct?\n", e.message);

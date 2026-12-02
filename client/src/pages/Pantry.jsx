@@ -11,7 +11,8 @@ export default function Pantry() {
   const [unit, setUnit] = useState("");
   const [scanning, setScanning] = useState(false);
   const [error, setError] = useState("");
-  const fileRef = useRef();
+  const uploadRef = useRef();
+  const cameraRef = useRef();
 
   useEffect(() => {
     api.get("/pantry")
@@ -20,17 +21,17 @@ export default function Pantry() {
       .finally(() => setItemsLoaded(true));
   }, []);
 
-  const scan = async (file) => {
+  const scan = async (file, input) => {
     if (!file) return;
     setError("");
     if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
       setError("Choose a JPG, PNG, or WebP image.");
-      fileRef.current.value = "";
+      input.value = "";
       return;
     }
     if (file.size > 5 * 1024 * 1024) {
       setError("Choose an image smaller than 5 MB.");
-      fileRef.current.value = "";
+      input.value = "";
       return;
     }
 
@@ -44,7 +45,7 @@ export default function Pantry() {
       setError(errorMessage(e, "Scan failed"));
     } finally {
       setScanning(false);
-      fileRef.current.value = "";
+      input.value = "";
     }
   };
 
@@ -94,20 +95,32 @@ export default function Pantry() {
         <section className="rounded-2xl bg-basil p-6 text-white sm:p-7">
           <p className="text-xs font-bold uppercase tracking-[0.14em] text-white/65">Quick add</p>
           <h2 className="text-lg font-bold">Scan a photo</h2>
-          <p className="mt-1 max-w-sm text-sm leading-6 text-white/75">Take a picture of your fridge or shelf and we’ll add what we find. JPG, PNG, or WebP up to 5 MB.</p>
+          <p className="mt-1 max-w-sm text-sm leading-6 text-white/75">Take a picture of your fridge or shelf, or choose an existing image. We’ll add the ingredients we find. JPG, PNG, or WebP up to 5 MB.</p>
           <p className="mt-1 text-xs text-white/60">The photo is sent to the AI service to identify ingredients.</p>
           <input
-            ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp" capture="environment"
-            className="sr-only" id="scan" disabled={scanning}
-            onChange={(e) => scan(e.target.files[0])}
+            ref={cameraRef} type="file" accept="image/jpeg,image/png,image/webp" capture="environment"
+            className="sr-only" disabled={scanning}
+            onChange={(e) => e.target.files?.[0] && scan(e.target.files[0], e.target)}
           />
-          <label
-            htmlFor="scan"
-            aria-disabled={scanning}
-            className={`mt-5 inline-block rounded-full bg-butter px-5 py-2.5 text-sm font-bold text-ink transition-colors hover:bg-white ${scanning ? "cursor-wait opacity-60" : "cursor-pointer"}`}
-          >
-            {scanning ? "Scanning…" : "Choose photo"}
-          </label>
+          <input
+            ref={uploadRef} type="file" accept="image/jpeg,image/png,image/webp"
+            className="sr-only" disabled={scanning}
+            onChange={(e) => e.target.files?.[0] && scan(e.target.files[0], e.target)}
+          />
+          <div className="mt-5 flex flex-wrap gap-2">
+            <button
+              type="button" onClick={() => cameraRef.current?.click()} disabled={scanning}
+              className="rounded-full bg-butter px-5 py-2.5 text-sm font-bold text-ink transition-colors hover:bg-white disabled:cursor-wait disabled:opacity-60"
+            >
+              {scanning ? "Scanning…" : "Take a picture"}
+            </button>
+            <button
+              type="button" onClick={() => uploadRef.current?.click()} disabled={scanning}
+              className="rounded-full border border-white/40 px-5 py-2.5 text-sm font-bold text-white transition-colors hover:bg-white/10 disabled:cursor-wait disabled:opacity-60"
+            >
+              Choose an image
+            </button>
+          </div>
         </section>
 
         <form onSubmit={add} className="rounded-2xl border border-ink/10 bg-white p-6 sm:p-7">

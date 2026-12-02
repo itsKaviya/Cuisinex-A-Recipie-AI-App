@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 420" role="img" aria-labelledby="title">
+  <title id="title">Illustration of a fresh meal</title>
+  <rect width="640" height="420" fill="#f5f1e8"/>
+  <circle cx="320" cy="210" r="152" fill="#fff" stroke="#e4b943" stroke-width="12"/>
+  <circle cx="320" cy="210" r="116" fill="#eaf0df"/>
+  <path d="M239 224c-30-53 8-97 56-94-4 42-18 76-56 94zm50 35c-8-61 36-92 78-74-17 42-41 67-78 74zm-59-5c-17-48 12-78 51-76-3 36-16 63-51 76z" fill="#6b8d51"/>
+  <circle cx="365" cy="181" r="24" fill="#c65b35"/>
+  <circle cx="286" cy="186" r="18" fill="#e4b943"/>
+  <circle cx="336" cy="256" r="20" fill="#c65b35"/>
+  <path d="M195 325c76 37 174 38 250 0" fill="none" stroke="#6b3033" stroke-linecap="round" stroke-width="12"/>
+</svg>
